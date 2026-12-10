@@ -1,0 +1,97 @@
+volumes:
+  mysql_data:
+
+services:
+  # ==========================================
+  # DATABASE: MYSQL
+  # ==========================================
+  mysql:
+    image: mysql:8.4
+    container_name: backend-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-article}
+      MYSQL_USER: ${DB_USER:-fullstack_test}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-P@ssw0rd}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-P@ssw0rd}
+    ports:
+      - "1501:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h 127.0.0.1 -u$${MYSQL_USER} -p$${MYSQL_PASSWORD} --silent"
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  # ==========================================
+  # ARTICLE: DATABASE MIGRATION
+  # ==========================================
+  article-migrate:
+    image: syahrilramadhan775/post-article:1.0.1
+    container_name: article-migrate
+    entrypoint: ["/article-migrate"]
+    restart: "no"
+    environment:
+      APP_ENV: production
+      DB_DRIVER: mysql
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: ${DB_NAME:-article}
+      DB_USER: ${DB_USER:-fullstack_test}
+      DB_PASSWORD: ${DB_PASSWORD:-P@ssw0rd}
+      DB_SSLMODE: disable
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  # ==========================================
+  # ARTICLE: DATABASE SEEDER
+  # ==========================================
+  article-seeder:
+    image: syahrilramadhan775/post-article:1.0.1
+    container_name: article-seeder
+    entrypoint: ["/article-seeder"]
+    restart: "no"
+    environment:
+      APP_ENV: production
+      DB_DRIVER: mysql
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: ${DB_NAME:-article}
+      DB_USER: ${DB_USER:-fullstack_test}
+      DB_PASSWORD: ${DB_PASSWORD:-P@ssw0rd}
+      DB_SSLMODE: disable
+    depends_on:
+      article-migrate:
+        condition: service_completed_successfully
+
+  # ==========================================
+  # ARTICLE: API
+  # ==========================================
+  article-api:
+    image: syahrilramadhan775/post-article:1.0.1
+    container_name: article-service
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      HTTP_PORT: "8080"
+      DB_DRIVER: mysql
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: ${DB_NAME:-article}
+      DB_USER: ${DB_USER:-fullstack_test}
+      DB_PASSWORD: ${DB_PASSWORD:-P@ssw0rd}
+      DB_SSLMODE: disable
+    ports:
+      - "1503:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      article-seeder:
+        condition: service_completed_successfully
